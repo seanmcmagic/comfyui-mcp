@@ -36,7 +36,9 @@ function textEnvelope(envelope: unknown) {
   };
 }
 
-/** Package root — dist/tools/train.js → ../../ (ships docker/trainer). */
+/** Package root — dist/tools/train.js → ../../. NOTE: docker/trainer is NOT
+ *  shipped since #2928; trainerContextDir() below resolves a path that is
+ *  deliberately absent, which is what makes build_image refuse cleanly. */
 function packageRoot(): string {
   return fileURLToPath(new URL("../../", import.meta.url));
 }
@@ -468,9 +470,9 @@ export function registerTrainTools(server: McpServer): void {
                   }
                   nativeLocal = true;
                 } else if (!(await dockerAvailable())) {
-                  return textEnvelope({ ok: false, error: { code: "no_docker", message: "No docker daemon AND no native trainer — either start docker + run train_doctor (action:\"build_image\"), or run train_doctor (action:\"bootstrap\", target local) for the dockerless trainer. See train_doctor (action:\"doctor\")." } });
+                  return textEnvelope({ ok: false, error: { code: "no_docker", message: "No native trainer — run train_doctor (action:\"bootstrap\", target local) for the dockerless trainer. (The docker route is retired: docker/trainer no longer ships, so action:\"build_image\" can only refuse.) See train_doctor (action:\"doctor\")." } });
                 } else {
-                  return textEnvelope({ ok: false, error: { code: "no_image", message: `Trainer image ${TRAINER_IMAGE} not built and no native trainer ready — run train_doctor (action:"build_image") for docker or train_doctor (action:"bootstrap", target local) for native, then re-run train_start (action:"start").` } });
+                  return textEnvelope({ ok: false, error: { code: "no_image", message: `Trainer image ${TRAINER_IMAGE} not built and no native trainer ready — run train_doctor (action:"bootstrap", target local), then re-run train_start (action:"start"). Building the image is no longer possible: docker/trainer stopped shipping in #2928.` } });
                 }
               }
             }
@@ -575,7 +577,7 @@ export function registerTrainTools(server: McpServer): void {
     "Preflight and set up the TRAINER ITSELF — the docker/GPU/venv machinery every training job needs. Touches no dataset and no job. Driven by the `action` parameter:\n" +
       '- action:"doctor" — Preflight the local trainer: docker daemon reachable, `--gpus all` GPU passthrough working (NVIDIA Container Toolkit), trainer image built. Read-only, takes no other parameters. Returns per-check booleans + setup hints. Also reports the training data root and whether HF_TOKEN is set (needed to download FLUX.1-dev on first run), the native (dockerless) bootstrap status, and the connected pod. Run this first when a training start fails.\n' +
       '- action:"bootstrap" — Set up the NATIVE (dockerless) trainer on this machine (`target` \'local\', the default) or on a pod (`target` \'pod\', optional `pod_id`): clone ai-toolkit at the pinned commit, create its venv, install torch + requirements. One-time per machine/pod (~10 min fresh, idempotent; a pod\'s /workspace persists it across restarts). Needed before a target \'pod\' train_start on a fresh pod (no docker there). Long-running.\n' +
-      `- action:"build_image" — Build the headless GPU trainer image (${TRAINER_IMAGE}) from docker/trainer/Dockerfile — one-time, several minutes (CUDA + torch + ai-toolkit). Requires a reachable docker daemon. \`aiToolkitRef\` pins the ai-toolkit commit/tag for reproducibility. The docker alternative to action:"bootstrap".`,
+      `- action:"build_image" — RETIRED. docker/trainer stopped shipping in #2928, so this now only ever answers the no_dockerfile refusal; it is kept so an old caller gets a clear answer rather than a crash. Use action:"bootstrap" (target local) for the dockerless native trainer instead.`,
     {
       action: z
         .enum(["doctor", "bootstrap", "build_image"])
